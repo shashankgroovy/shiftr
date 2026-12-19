@@ -1,5 +1,6 @@
 # Build artifacts
 extension/web-ext-artifacts/
+dist/
 
 # OS files
 .DS_Store

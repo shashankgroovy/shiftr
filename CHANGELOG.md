@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — Unreleased
+
+- Replaced the first-run terminal command with automatic setup detection and links to macOS and Linux installers.
+- Migrated to Manifest V3 with the same shortcut and permissions.
+- Added keyboard navigation, explicit Save and Cancel for renames, and visible helper errors.
+- Preserved switching with older helpers and added an update prompt for editing.
+- Made profile edits atomic, scoped renames to a single profile, and stopped overwriting other installations' defaults.
+- Fixed creation of names containing spaces and verified that Firefox registered each new profile.
+- Added native host tests and a Firefox popup test.
+
 ## 1.1.0 — 2026-11-10
 
 - First-run setup screen in the popup when the native host isn't installed, with a one-click copy of the install command

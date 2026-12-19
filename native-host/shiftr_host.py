@@ -1,22 +1,17 @@
 #!/usr/bin/env python3
-"""
-Shiftr — Native messaging host.
-Reads Firefox profiles from profiles.ini and launches Firefox with a given profile.
-
-configparser lowercases keys on write, but Firefox's profiles.ini is case-sensitive.
-All write operations use raw text manipulation to preserve casing.
-"""
-
-import json
-import struct
-import sys
-import os
-import re
-import subprocess
 import configparser
+import json
+import os
+from pathlib import Path
 import platform
+import re
+import secrets
+import struct
+import subprocess
+import sys
+import tempfile
 
-VALID_PROFILE_NAME = re.compile(r"^[a-zA-Z0-9 _.\-]+$")
+VALID_PROFILE_NAME = re.compile(r"[a-zA-Z0-9 _.\-]{1,64}")
 
 
 def get_profiles_ini_path():
@@ -48,189 +43,168 @@ def get_firefox_path():
     return "firefox"
 
 
-def _read_config(path):
-    """Read profiles.ini with a case-preserving ConfigParser (for reads only)."""
-    config = configparser.RawConfigParser()
+def _parse(data):
+    config = configparser.RawConfigParser(delimiters=("=",))
     config.optionxform = str
-    config.read(path)
+    config.read_string(data.decode("utf-8-sig"))
     return config
 
 
+class Profiles:
+    def __init__(self):
+        path = get_profiles_ini_path()
+        if not path:
+            raise ValueError("Unsupported Firefox profile location")
+        self.path = Path(path).resolve()
+        self.data = self.path.read_bytes()
+        self.config = _parse(self.data)
+        self.profiles = [self.config[s] for s in self.config.sections()
+                         if re.fullmatch(r"Profile[0-9]+", s) and self.config[s].get("Name")]
+        self.installs = [s for s in self.config.sections() if s.startswith("Install")]
+
+    def find(self, name):
+        matches = [p for p in self.profiles if p["Name"] == name]
+        if not matches:
+            raise ValueError("Profile not found. Reopen Shiftr to refresh the list.")
+        if len(matches) > 1:
+            raise ValueError("Multiple profiles have this name. Use about:profiles.")
+        return matches[0]
+
+    def check_new_name(self, name, exclude=None):
+        if (not isinstance(name, str) or not VALID_PROFILE_NAME.fullmatch(name)
+                or not name.strip() or name.startswith("-") or name != name.strip()):
+            raise ValueError("Use 1–64 letters, numbers, spaces, dots, underscores or hyphens. "
+                             "Do not start with a hyphen.")
+        if any(p.name != exclude and p["Name"].casefold() == name.casefold() for p in self.profiles):
+            raise ValueError("A profile with this name already exists.")
+
+    def list_profiles(self):
+        default = None
+        if len(self.installs) == 1:
+            path = self.config[self.installs[0]].get("Default")
+            if path:
+                default = next((p["Name"] for p in self.profiles if p.get("Path") == path), None)
+        elif not self.installs:
+            default = next((p["Name"] for p in self.profiles if p.get("Default") == "1"), None)
+        return {
+            "profiles": [{"name": p["Name"]} for p in self.profiles],
+            "default_profile": default,
+            "current_profile": default,  # Shiftr 1.1 reads this key.
+            "can_set_default": len(self.installs) <= 1,
+        }
+
+    def rename(self, old_name, new_name):
+        profile = self.find(old_name)
+        self.check_new_name(new_name, exclude=profile.name)
+        self._save({profile.name: {"Name": new_name}})
+
+    def set_default(self, name):
+        profile = self.find(name)
+        if not profile.get("Path"):
+            raise ValueError("Profile path is missing.")
+        if len(self.installs) > 1:
+            raise ValueError("Multiple Firefox installations found. Set the default in about:profiles.")
+        if self.installs:
+            self._save({self.installs[0]: {"Default": profile["Path"], "Locked": "1"}})
+        else:
+            self._save({p.name: {"Default": "1" if p.name == profile.name else None}
+                        for p in self.profiles if p.name == profile.name or "Default" in p})
+
+    def _save(self, changes):
+        # ConfigParser.write drops comments and reformats unrelated sections.
+        text = self.data.decode("utf-8-sig")
+        newline = "\r\n" if "\r\n" in text else "\n"
+        lines = []
+        pending = {}
+        for line in text.splitlines(keepends=True):
+            section = re.match(r"^\s*\[([^]]+)\]", line)
+            if section:
+                pending = changes.get(section[1], {}).copy()
+                lines.append(line)
+                if pending:
+                    for key, value in pending.items():
+                        if key not in self.config[section[1]] and value is not None:
+                            if not lines[-1].endswith("\n"):
+                                lines.append(newline)
+                            lines.append(f"{key}={value}{newline}")
+                continue
+            key = line.partition("=")[0].strip()
+            if key in pending:
+                value = pending.pop(key)
+                if value is None:
+                    continue
+                ending = line[len(line.rstrip("\r\n")):]
+                line = f"{key}={value}{ending}"
+            lines.append(line)
+
+        encoding = "utf-8-sig" if self.data.startswith(b"\xef\xbb\xbf") else "utf-8"
+        updated = "".join(lines).encode(encoding)
+        for section, fields in changes.items():
+            for key, value in fields.items():
+                if value is None:
+                    self.config.remove_option(section, key)
+                else:
+                    self.config.set(section, key, value)
+        if _parse(updated) != self.config:
+            raise ValueError("Cannot safely edit profiles.ini. Use about:profiles.")
+        if updated == self.data:
+            return
+        temp = tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False)
+        try:
+            with temp:
+                temp.write(updated)
+                temp.flush()
+                os.fsync(temp.fileno())
+            if self.path.read_bytes() != self.data:
+                raise ValueError("Firefox changed profiles.ini. Reopen Shiftr and try again.")
+            os.replace(temp.name, self.path)
+        finally:
+            if os.path.exists(temp.name):
+                os.unlink(temp.name)
+
+
 def _spawn_firefox(*args):
-    """Launch Firefox with the given arguments in the background."""
-    firefox = get_firefox_path()
-    try:
-        subprocess.Popen(
-            [firefox] + list(args),
-            start_new_session=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        return {}
-    except Exception as e:
-        return {"error": str(e)}
+    subprocess.Popen(
+        [get_firefox_path(), *args],
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
-def _validate_profile_name(name):
-    if not name:
-        return "No profile name provided"
-    if not VALID_PROFILE_NAME.match(name):
-        return "Invalid profile name. Use only letters, numbers, spaces, hyphens, underscores, and dots."
-    return None
-
-
-def list_profiles():
-    """Parse profiles.ini once and return (profiles_list, current_profile_name)."""
-    path = get_profiles_ini_path()
-    if not path:
-        return [], None
-
-    config = _read_config(path)
-
-    # Build path->name map from Profile sections in one pass
-    profiles = []
-    path_to_name = {}
-    default_flag_name = None
-
-    for section in config.sections():
-        if section.startswith("Profile"):
-            name = config.get(section, "Name", fallback=None)
-            if name:
-                profiles.append({"name": name})
-                prof_path = config.get(section, "Path", fallback=None)
-                if prof_path:
-                    path_to_name[prof_path] = name
-                if config.get(section, "Default", fallback="0") == "1":
-                    default_flag_name = name
-
-    # Determine current profile from Install section
-    current = None
-    for section in config.sections():
-        if section.startswith("Install"):
-            default_path = config.get(section, "Default", fallback=None)
-            if default_path and default_path in path_to_name:
-                current = path_to_name[default_path]
-                break
-
-    if current is None:
-        current = default_flag_name
-
-    return profiles, current
-
-
-def rename_profile(old_name, new_name):
-    path = get_profiles_ini_path()
-    if not path:
-        return {"error": "Cannot find profiles.ini"}
-
-    with open(path, "r") as f:
-        content = f.read()
-
-    pattern = re.compile(r"^(Name\s*=\s*)" + re.escape(old_name) + r"$", re.MULTILINE | re.IGNORECASE)
-    new_content, count = pattern.subn(r"\g<1>" + new_name, content)
-
-    if count == 0:
-        return {"error": f"Profile '{old_name}' not found"}
-
-    with open(path, "w") as f:
-        f.write(new_content)
-
-    return {}
-
-
-def set_default_profile(profile_name):
-    path = get_profiles_ini_path()
-    if not path:
-        return {"error": "Cannot find profiles.ini"}
-
-    # Single read: use configparser to find target path, then read raw lines
-    config = _read_config(path)
-
-    target_path = None
-    target_section = None
-    for section in config.sections():
-        if section.startswith("Profile"):
-            if config.get(section, "Name", fallback=None) == profile_name:
-                target_path = config.get(section, "Path", fallback=None)
-                target_section = section
-                break
-
-    if not target_path:
-        return {"error": f"Profile '{profile_name}' not found"}
-
-    with open(path, "r") as f:
-        lines = f.readlines()
-
-    result = []
-    in_section = None
-    added_default = False
-
-    for line in lines:
-        stripped = line.strip()
-
-        if stripped.startswith("["):
-            # Before leaving the target section, insert Default=1 if not yet added
-            if in_section == target_section and not added_default:
-                result.append("Default=1\n")
-                added_default = True
-            in_section = stripped.strip("[]")
-
-        # Strip Default= from all Profile sections
-        if in_section and in_section.startswith("Profile"):
-            if stripped.lower().startswith("default="):
-                continue
-
-        # Rewrite Default= in Install sections to point to target
-        if in_section and in_section.startswith("Install"):
-            if stripped.lower().startswith("default="):
-                result.append(f"Default={target_path}\n")
-                continue
-
-        result.append(line)
-
-    # Target section was the last section in file
-    if in_section == target_section and not added_default:
-        result.append("Default=1\n")
-
-    with open(path, "w") as f:
-        f.writelines(result)
-
-    return {}
-
-
-def create_profile(profile_name):
-    firefox = get_firefox_path()
-    try:
-        result = subprocess.run(
-            [firefox, "-CreateProfile", profile_name],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        if result.returncode != 0:
-            return {"error": result.stderr.strip() or "Failed to create profile"}
-        return {}
-    except subprocess.TimeoutExpired:
-        return {"error": "Timed out creating profile"}
-    except Exception as e:
-        return {"error": str(e)}
-
-
-def open_about_profiles():
-    return _spawn_firefox("-url", "about:profiles")
-
-
-def launch_profile(profile_name):
-    return _spawn_firefox("-P", profile_name, "-no-remote")
+def create_profile(profiles, name):
+    profiles.check_new_name(name)
+    # Firefox parses "-CreateProfile" at the first space as "name directory".
+    initial = "shiftr-" + secrets.token_hex(8) if " " in name else name
+    profiles.check_new_name(initial)
+    result = subprocess.run(
+        [get_firefox_path(), "-CreateProfile", initial],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+    )
+    updated = Profiles()
+    if not any(p["Name"] == initial for p in updated.profiles):
+        raise ValueError(result.stderr.strip() or "Firefox did not register the new profile.")
+    if initial != name:
+        try:
+            updated.rename(initial, name)
+        except (ValueError, OSError, configparser.Error) as err:
+            raise ValueError(f"Created '{initial}'. Rename it in about:profiles. {err}") from err
 
 
 def read_message():
     raw_length = sys.stdin.buffer.read(4)
     if not raw_length:
         sys.exit(0)
+    if len(raw_length) != 4:
+        raise ValueError("Incomplete native message header")
     length = struct.unpack("@I", raw_length)[0]
-    message = sys.stdin.buffer.read(length).decode("utf-8")
-    return json.loads(message)
+    if length > 65536:
+        raise ValueError("Native message too large")
+    message = sys.stdin.buffer.read(length)
+    if len(message) != length:
+        raise ValueError("Incomplete native message")
+    return json.loads(message.decode("utf-8"))
 
 
 def send_message(obj):
@@ -240,50 +214,43 @@ def send_message(obj):
     sys.stdout.buffer.flush()
 
 
-def main():
-    msg = read_message()
+def handle_message(msg):
+    if not isinstance(msg, dict):
+        raise ValueError("Expected a native message object")
     action = msg.get("action")
-
+    if action == "open_about_profiles":
+        _spawn_firefox("-url", "about:profiles")
+        return {}
+    profiles = Profiles()
+    name = msg.get("profile")
     if action == "list":
-        profiles, current = list_profiles()
-        send_message({"profiles": profiles, "current_profile": current})
-
+        return profiles.list_profiles()
     elif action == "rename":
-        old_name = msg.get("old_name")
-        new_name = msg.get("new_name")
-        err = _validate_profile_name(old_name) or _validate_profile_name(new_name)
-        if err:
-            send_message({"error": err})
-        else:
-            send_message(rename_profile(old_name, new_name))
-
+        profiles.rename(msg.get("old_name"), msg.get("new_name"))
     elif action == "set_default":
-        profile_name = msg.get("profile")
-        if not profile_name:
-            send_message({"error": "No profile name provided"})
-        else:
-            send_message(set_default_profile(profile_name))
-
+        profiles.set_default(name)
     elif action == "create":
-        profile_name = msg.get("profile")
-        err = _validate_profile_name(profile_name)
-        if err:
-            send_message({"error": err})
-        else:
-            send_message(create_profile(profile_name))
-
-    elif action == "open_about_profiles":
-        send_message(open_about_profiles())
-
+        create_profile(profiles, name)
     elif action == "launch":
-        profile_name = msg.get("profile")
-        if not profile_name:
-            send_message({"error": "No profile name provided"})
-        else:
-            send_message(launch_profile(profile_name))
-
+        profiles.find(name)
+        if name.startswith("-") or (os.name == "nt" and name.startswith("/")):
+            raise ValueError("Rename this profile before launching it with Firefox.")
+        _spawn_firefox("-P", name)
     else:
-        send_message({"error": f"Unknown action: {action}"})
+        raise ValueError("Unknown action")
+    return {}
+
+
+def main():
+    try:
+        response = handle_message(read_message())
+    except subprocess.TimeoutExpired:
+        response = {"error": "Firefox timed out. Check about:profiles before trying again."}
+    except (configparser.Error, UnicodeDecodeError):
+        response = {"error": "Could not parse profiles.ini. Check it in about:profiles."}
+    except (ValueError, OSError) as err:
+        response = {"error": str(err)}
+    send_message(response)
 
 
 if __name__ == "__main__":

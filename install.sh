@@ -11,7 +11,7 @@ set -euo pipefail
 NATIVE_HOST_NAME="shiftr_host"
 # Release tag the standalone install downloads the host from.
 # Keep in step with "version" in extension/manifest.json.
-SHIFTR_VERSION="1.1.0"
+SHIFTR_VERSION="1.2.0"
 HOST_URL="https://raw.githubusercontent.com/shashankgroovy/shiftr/v$SHIFTR_VERSION/native-host/$NATIVE_HOST_NAME.py"
 
 # Everything lives in main() so a partially downloaded script never runs half-way.
@@ -35,9 +35,9 @@ main() {
     echo "=== Shiftr - Native Host Installer ==="
     echo ""
 
-    if ! command -v python3 >/dev/null 2>&1; then
-        echo "Warning: python3 was not found on your PATH. Shiftr needs Python 3.6+ to work."
-        echo ""
+    if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 7))'; then
+        echo "Error: Shiftr requires Python 3.7 or newer." >&2
+        exit 1
     fi
 
     # When piped into bash there is no script file, so BASH_SOURCE is empty.
