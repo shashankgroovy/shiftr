@@ -1,0 +1,30 @@
+name: shiftr-helper
+arch: all
+platform: linux
+version: ${SHIFTR_VERSION}
+maintainer: Shiftr <shashankgroovy@users.noreply.github.com>
+description: Native messaging helper for the Shiftr Firefox profile switcher
+homepage: https://github.com/shashankgroovy/shiftr
+license: MIT
+section: utils
+overrides:
+  deb:
+    depends:
+      - python3 (>= 3.7)
+  rpm:
+    depends:
+      - python3 >= 3.7
+contents:
+  - src: shiftr_host.py
+    dst: /usr/lib/shiftr/shiftr_host.py
+    file_info:
+      mode: 0755
+  - src: shiftr_helper.json
+    dst: /usr/lib/mozilla/native-messaging-hosts/shiftr_helper.json
+    file_info:
+      mode: 0644
+  - src: shiftr_helper.json
+    dst: /usr/lib64/mozilla/native-messaging-hosts/shiftr_helper.json
+    packager: rpm
+    file_info:
+      mode: 0644

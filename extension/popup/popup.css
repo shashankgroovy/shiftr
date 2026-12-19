@@ -197,15 +197,33 @@ body {
   overflow-y: auto;
 }
 
+button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .profile-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  cursor: pointer;
+  padding-right: 10px;
   border-bottom: 1px solid var(--border);
   transition: background 0.15s;
   position: relative;
+}
+
+.profile-launch {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+  padding: 10px 10px 10px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .profile-item:last-child {
@@ -216,7 +234,7 @@ body {
   background: var(--bg-hover);
 }
 
-.profile-item.current {
+.profile-item.default {
   background: var(--bg-active);
 }
 
@@ -239,6 +257,7 @@ body {
 }
 
 .profile-name {
+  display: block;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -246,6 +265,7 @@ body {
 }
 
 .profile-badge {
+  display: block;
   font-size: 10px;
   color: var(--text-muted);
 }
@@ -265,7 +285,7 @@ body {
   color: var(--text-faint);
   font-size: 16px;
   cursor: pointer;
-  padding: 2px 4px;
+  padding: 6px 10px;
   border-radius: 4px;
   line-height: 1;
   transition: color 0.15s, background 0.15s;
@@ -289,6 +309,11 @@ body {
 }
 
 .profile-menu-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
   padding: 8px 12px;
   font-size: 12px;
   color: var(--text-heading);
@@ -300,16 +325,8 @@ body {
   background: var(--bg-hover);
 }
 
-.rename-input {
-  width: 100%;
-  padding: 2px 6px;
-  background: var(--input-bg);
-  border: 1px solid var(--input-focus);
-  border-radius: 4px;
-  color: var(--text-heading);
-  font-size: 13px;
-  font-weight: 500;
-  outline: none;
+#name-label, .error, .setup-detail {
+  overflow-wrap: anywhere;
 }
 
 .empty-state {
@@ -336,23 +353,38 @@ body {
   color: var(--text-muted);
 }
 
-.setup-command {
-  display: block;
-  margin-top: 10px;
-  padding: 8px 10px;
-  background: var(--input-bg);
-  border: 1px solid var(--input-border);
-  border-radius: 6px;
-  color: var(--text-heading);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  user-select: all;
+.setup-tab {
+  width: min(380px, 94vw);
+  margin: 12vh auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+html:has(.setup-tab) {
+  background: #151620;
+}
+
+.setup-tab .setup {
+  padding: 24px;
+}
+
+.setup-tab .setup-title {
+  font-size: 20px;
+}
+
+.setup-tab .setup-text, .setup-tab .setup-btn {
+  font-size: 14px;
+}
+
+.setup-tab .setup-btn {
+  padding: 12px;
 }
 
 .setup-btn {
   display: block;
+  text-decoration: none;
+  text-align: center;
   width: 100%;
   margin-top: 8px;
   padding: 8px;

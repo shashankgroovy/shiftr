@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <title>Shiftr — Firefox profiles</title>
   <link rel="stylesheet" href="popup.css">
 </head>
-<body>
+<body data-theme="tokyo-night">
   <div class="header">
-    <span>Switch Profile</span>
-    <button id="theme-toggle" class="theme-toggle" title="Change theme">
+    <span id="heading">Switch Profile</span>
+    <button id="theme-toggle" class="theme-toggle" aria-label="Change theme" title="Change theme">
       <svg viewBox="0 0 16 16" width="18" height="18" fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5"/>
         <circle cx="8" cy="4.5" r="1.2" fill="currentColor"/>
@@ -23,29 +24,30 @@
   </div>
   <div id="empty-state" class="empty-state" hidden></div>
   <div id="setup" class="setup" hidden>
-    <div class="setup-title">One-time setup</div>
+    <div id="setup-title" class="setup-title">One-time setup</div>
     <p id="setup-text" class="setup-text"></p>
     <div id="setup-actions">
-      <code id="setup-command" class="setup-command"></code>
-      <button id="setup-copy" class="create-submit setup-btn">Copy command</button>
-      <button id="setup-retry" class="create-cancel setup-btn">I've run it — check again</button>
+      <div id="downloads"></div>
+      <button id="setup-retry" class="create-cancel setup-btn">Check again</button>
     </div>
     <p id="setup-detail" class="setup-detail" hidden></p>
   </div>
-  <div id="create-section" class="create-section">
+  <div id="create-section" class="create-section" hidden>
     <button id="create-btn" class="create-btn">+ New Profile</button>
-    <div id="create-form" class="create-form" hidden>
-      <input id="create-input" class="create-input" type="text" placeholder="Profile name" maxlength="64" />
+    <form id="create-form" class="create-form" hidden>
+      <label for="create-input" id="name-label">New profile</label>
+      <input id="create-input" class="create-input" type="text" placeholder="Profile name" maxlength="64" required />
       <div class="create-actions">
-        <button id="create-submit" class="create-submit">Create</button>
-        <button id="create-cancel" class="create-cancel">Cancel</button>
+        <button type="submit" id="create-submit" class="create-submit">Create</button>
+        <button type="button" id="create-cancel" class="create-cancel">Cancel</button>
       </div>
-    </div>
+    </form>
   </div>
-  <div id="error" class="error" hidden></div>
-  <div class="footer">
+  <div id="error" class="error" role="alert" hidden></div>
+  <div class="footer" id="footer" hidden>
     <a id="manage-link" class="manage-link" href="#">Manage Profiles</a>
   </div>
+  <script src="../helper.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

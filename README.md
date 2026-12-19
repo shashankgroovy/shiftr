@@ -26,49 +26,41 @@ Works with the **legacy profile system** (`about:profiles`), **not** the newer `
 - **Quick switch** — Inside the popup, press `1`, `2`, `3`... to jump to a profile by number
 - **Create profiles** — Create new profiles directly from the popup without leaving your browser
 - **Rename profiles** — Click the three-dot menu on any profile to rename it
-- **Set default** — Mark any profile as the default via the context menu
+- **Set default** — Choose a startup profile. If several Firefox installations share the list, Shiftr directs you to `about:profiles`.
 - **Manage profiles** — Quick link to open `about:profiles` for advanced management
 - **6 themes** — Cycle through Ayu (Dark, Mirage, Light) and Tokyo Night (Night, Storm, Light) with a single click. Theme choice is persisted across sessions.
 
 ## How it works
 
-Firefox extensions can't read the filesystem directly, so Shiftr uses Firefox's **Native Messaging** API. A small Python script (`shiftr_host.py`) reads `profiles.ini`, creates/renames profiles, and launches Firefox with the selected profile via `firefox -P <name> -no-remote`.
+Shiftr uses Firefox's **Native Messaging** API. A local Python helper (`shiftr_host.py`) reads `profiles.ini`, asks Firefox to create profiles, and launches the selected profile with `firefox -P <name>`. Your existing window stays open. Firefox decides how to handle a profile that is already running.
+
+For renames and default changes, the helper checks the edited file and replaces `profiles.ini` atomically. If it detects another edit, reopen Shiftr to refresh the list. Firefox may require a restart to refresh an already open `about:profiles` page.
 
 ## Prerequisites
 
-- **Firefox 109+**
-- **Python 3.6+** — Check with `python3 --version`
-- **macOS or Linux** (Windows support is partial — the Python host has Windows paths but the install script only supports macOS/Linux)
+- **Firefox 142+** (standard desktop installation; Snap and Flatpak paths are unsupported)
+- **macOS or Linux** — The macOS packages include Python. Linux packages depend on Python 3.7 or newer. Source installs require Python 3.7+ on either OS.
 
 ## Installation
 
 ### Quick install (recommended)
 
 1. Install Shiftr from [addons.mozilla.org](https://addons.mozilla.org/en-GB/firefox/addon/shiftr/)
-2. Click the Shiftr icon in the toolbar. The first time, it shows a one-time setup screen — click **Copy command**
-3. Paste the command into a terminal and run it:
+2. If the helper is missing, Shiftr opens a setup tab. Download the installer shown for your Mac, or choose `.deb` (Debian/Ubuntu) or `.rpm` (Fedora/RHEL) on Linux.
+3. Open the downloaded file and approve the installation. Return to the setup tab or reopen Shiftr. Your profiles appear automatically.
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/shashankgroovy/shiftr/v1.1.0/install.sh | bash
-   ```
+[Firefox requires native helpers to be installed by the operating system](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging). The package registers the helper once for the computer. You don't need to run a terminal command or install it again for each Firefox profile. On managed devices, administrators can deploy the package before installing the extension to skip setup entirely.
 
-   The popup always shows the command for the version you have installed.
+Firefox updates the extension separately from the helper. If **Update Shiftr Helper** appears, you can still switch profiles. Install the new package to enable editing. The package takes precedence over a per-user `install.sh` installation.
 
-4. Open the Shiftr popup again — your profiles are listed
-
-Firefox doesn't allow extensions to run scripts or write files outside the browser, which is why the native messaging host has to be installed from a terminal. The command downloads `shiftr_host.py` to a per-user directory and registers it with Firefox:
-
-- **macOS:** `~/Library/Application Support/Shiftr/`
-- **Linux:** `~/.local/share/shiftr/`
-
-To remove it again, run `uninstall.sh` from this repository.
+To uninstall the system helper, remove `shiftr-helper` in your Linux package manager. On macOS, remove `/Library/Application Support/Shiftr` and `/Library/Application Support/Mozilla/NativeMessagingHosts/shiftr_helper.json` using Finder. `uninstall.sh` only removes the older per-user setup.
 
 ### Install from source
 
 #### Step 1: Clone the repository
 
 ```bash
-git clone <repo-url> shiftr
+git clone https://github.com/shashankgroovy/shiftr.git
 cd shiftr
 ```
 
@@ -114,12 +106,12 @@ The Shiftr icon (swap arrows) will appear in your toolbar.
 | Switch to a profile | Click the profile name in the popup |
 | Quick switch by number | Press `1` for first profile, `2` for second, etc. |
 | Create a new profile | Click **+ New Profile**, type a name, press Enter or click Create |
-| Rename a profile | Click the `⋮` menu on a profile → **Rename** |
+| Rename a profile | Click `⋮` → **Rename**, edit the name, then press Enter or click **Save** |
 | Set default profile | Click the `⋮` menu → **Set as Default** |
 | Open about:profiles | Click **Manage Profiles** at the bottom of the popup |
 | Change theme | Click the palette icon in the top-right corner of the popup |
 
-The default profile is highlighted and labelled "default" in the popup.
+Use Tab to move between buttons, Enter or Space to activate one, and Escape to close a menu or cancel an edit. The **default** badge identifies the startup profile. The current window can belong to a different profile.
 
 ## Themes
 
@@ -136,6 +128,19 @@ Six built-in themes, cycled with the palette button:
 
 Your theme choice is saved and persists across popup opens and browser restarts.
 
+## Testing
+
+From the repository root, run `python3 -m unittest discover -s tests -v`. The tests use temporary files and simulate Firefox commands.
+
+The optional popup test uses headless Firefox with simulated extension APIs. With Node.js installed, run:
+
+```bash
+npm install --no-save --no-package-lock puppeteer-core@24.37.5
+node tests/popup.cjs
+```
+
+Set `FIREFOX_BIN` to the Firefox executable on Linux or for a nonstandard macOS installation.
+
 ## Building
 
 To build a distributable `.zip`:
@@ -145,7 +150,7 @@ cd extension
 npx web-ext build
 ```
 
-The output will be at `extension/web-ext-artifacts/shiftr-1.1.0.zip`.
+The output will be at `extension/web-ext-artifacts/shiftr-1.2.0.zip`. Before distributing the extension, [build and upload the helper packages](packaging/README.md) to the matching GitHub release. For an unreleased checkout use `./install.sh` or a local package.
 
 To lint the extension for AMO compliance:
 
@@ -178,7 +183,7 @@ npx web-ext sign --api-key=YOUR_KEY --api-secret=YOUR_SECRET
 
 Or submit to [addons.mozilla.org](https://addons.mozilla.org) for public distribution.
 
-> **Note:** Even with a signed extension, the native messaging host still has to be registered on each machine. The popup shows the one-line install command when the host is missing (see [Quick install](#quick-install-recommended)).
+> **Note:** The helper is installed separately on each machine (see [Quick install](#quick-install-recommended)).
 
 ## Customising the keyboard shortcut
 
@@ -192,12 +197,11 @@ If `Alt+Shift+P` conflicts with another extension or tool, you can change it in 
 
 ### "Cannot connect to native host" error
 
-- Make sure you ran the install command shown in the popup (or `./install.sh` from a checkout)
-- Verify the manifest exists:
-  - macOS: `cat ~/Library/Application\ Support/Mozilla/NativeMessagingHosts/shiftr_host.json`
-  - Linux: `cat ~/.mozilla/native-messaging-hosts/shiftr_host.json`
-- Check that the `"path"` in the manifest points to the correct absolute path of `shiftr_host.py`
-- Ensure Python 3 is available: `python3 --version`
+- Finish the installer and click **Check again**.
+- Verify the system manifest exists and points to an executable:
+  - macOS: `/Library/Application Support/Mozilla/NativeMessagingHosts/shiftr_helper.json`
+  - Linux: `/usr/lib/mozilla/native-messaging-hosts/shiftr_helper.json` or the equivalent under `/usr/lib64/`
+- For source installations check the per-user locations in [Install from source](#install-from-source).
 
 ### No profiles listed
 
@@ -210,14 +214,15 @@ If `Alt+Shift+P` conflicts with another extension or tool, you can change it in 
 
 ### Profile launches but opens a new window in the same profile
 
-- This can happen if Firefox is already running that profile. The `-no-remote` flag should handle this, but if it doesn't, close the target profile's window first.
+- Check the selected name in `about:profiles`. Ensure each profile has a unique name. Firefox ignores the old `-no-remote` flag.
 
 ### Create profile fails or times out
 
 - Firefox must be findable at the expected path:
   - macOS: `/Applications/Firefox.app`
   - Linux: `firefox` on PATH
-- Profile names may only contain letters, numbers, spaces, hyphens, underscores, and dots
+- New names must be unique, contain 1–64 ASCII letters, numbers, spaces, hyphens, underscores or dots, and cannot start with a hyphen.
+- Firefox treats a space in `-CreateProfile` as a directory separator. For multiword names Shiftr creates a temporary `shiftr-…` name, then renames it. If interrupted, check `about:profiles` before retrying.
 
 ## about:profiles vs about:profilemanager
 
@@ -235,6 +240,7 @@ shiftr/
 ├── extension/
 │   ├── manifest.json          # Extension manifest (permissions, shortcut, metadata)
 │   ├── background.js          # Listens for keyboard shortcut, opens popup
+│   ├── helper.js              # Detects system and per-user helpers
 │   ├── popup/
 │   │   ├── popup.html         # Popup UI shell
 │   │   ├── popup.css          # 6 theme definitions + base styles using CSS variables
@@ -248,7 +254,8 @@ shiftr/
 │   ├── shiftr_host.py         # Native messaging host (reads/writes profiles.ini)
 │   └── shiftr_host.json       # Manifest template (install.sh generates the real one)
 ├── install.sh                 # Registers native messaging host with Firefox (from a checkout or via curl | bash)
-├── uninstall.sh               # Removes the native messaging host
+├── uninstall.sh               # Removes the per-user native messaging host
+├── packaging/                 # System installers for macOS and Linux
 ├── LICENSE                    # MIT License
 └── README.md
 ```
