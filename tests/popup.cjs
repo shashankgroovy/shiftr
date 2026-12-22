@@ -32,6 +32,9 @@ async function test() {
             const expected = window.mode === "legacy" ? "shiftr_host" : "shiftr_helper";
             if (window.mode === "missing" || host !== expected) throw new Error("No such native application");
             if (msg.action === "list") {
+              if (window.mode === "denied") {
+                return { error: "[Errno 1] Operation not permitted: '/Users/test/Library/Application Support/Firefox/profiles.ini'" };
+              }
               const profiles = [{ name: "Home" }, { name: "Work" }];
               if (window.mode === "legacy") return { profiles, current_profile: "Home" };
               return { profiles, default_profile: "Home", can_set_default: window.mode !== "multiple" };
@@ -49,6 +52,17 @@ async function test() {
     const links = () => page.$$eval("#downloads a", els => els.map(el => el.href));
     const base = `https://github.com/shashankgroovy/shiftr/releases/download/v${manifest.version}/`;
     assert.deepEqual(await links(), [base + "Shiftr-macOS-arm64.pkg"]);
+    await page.evaluate(() => { window.mode = "denied"; });
+    await page.click("#setup-retry");
+    assert.deepEqual(await links(), []);
+    assert.match(await text("#setup-text"), /Files & Folders/);
+    assert.doesNotMatch(await text("body"), /\/Users\/test/);
+    await page.evaluate(() => { window.mode = "normal"; });
+    await page.click("#setup-retry");
+    await visible(".profile-launch");
+    assert.equal(await page.$eval("#setup", el => el.hidden), true);
+    await page.reload();
+    await visible("#downloads a");
     await page.evaluate(() => { window.installType = "development"; });
     await page.click("#setup-retry");
     assert.deepEqual(await links(), ["https://github.com/shashankgroovy/shiftr/actions/workflows/release.yml"]);

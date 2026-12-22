@@ -85,6 +85,26 @@ async function showSetup(outdated, detail = "") {
   setup.hidden = false;
 }
 
+function showProfileError(message) {
+  // The installed 1.2.0 helper returns a Python error string without an error code.
+  if (helperHost !== "shiftr_helper" ||
+      !/^\[Errno 1\] .*\/Library\/Application Support\/Firefox\/profiles\.ini['"]$/.test(message)) {
+    showError(message);
+    return;
+  }
+  list.hidden = empty.hidden = editor.hidden = true;
+  byId("heading").textContent = "Shiftr";
+  byId("setup-title").textContent = "Allow access to Firefox profiles";
+  byId("setup-text").textContent =
+    "The helper is installed. macOS blocked access to Firefox’s profile list. " +
+    "In System Settings → Privacy & Security → Files & Folders, check Shiftr’s access to Firefox data. " +
+    "If asked to choose a folder, select ~/Library/Application Support/Firefox. Then return here.";
+  byId("downloads").replaceChildren();
+  byId("setup-actions").hidden = false;
+  byId("setup-detail").hidden = true;
+  setup.hidden = false;
+}
+
 async function loadProfiles(focusName) {
   showError();
   closeMenu();
@@ -104,7 +124,7 @@ async function loadProfiles(focusName) {
   byId("footer").hidden = false;
   if (result.error || !Array.isArray(result.profiles)) {
     list.hidden = empty.hidden = editor.hidden = true;
-    showError(result.error || "Unexpected response from Shiftr helper.");
+    showProfileError(result.error || "Unexpected response from Shiftr helper.");
     return;
   }
 
@@ -112,6 +132,8 @@ async function loadProfiles(focusName) {
   const outdated = typeof can_set_default !== "boolean";
   if (setupTab) {
     byId("heading").textContent = outdated ? "Shiftr" : "Shiftr is ready";
+  } else {
+    byId("heading").textContent = "Switch Profile";
   }
   list.replaceChildren();
   list.hidden = !profiles.length;
@@ -154,7 +176,7 @@ async function perform(message, focusName) {
   try {
     const result = await browser.runtime.sendNativeMessage(helperHost, message);
     if (result.error) {
-      showError(result.error);
+      showProfileError(result.error);
       return;
     }
     if (focusName === undefined) {

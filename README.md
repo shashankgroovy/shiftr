@@ -195,6 +195,12 @@ If `Alt+Shift+P` conflicts with another extension or tool, you can change it in 
 
 ## Troubleshooting
 
+### macOS blocks access to `profiles.ini`
+
+If Shiftr reports `Operation not permitted` for `profiles.ini`, the helper is already running. In **System Settings → Privacy & Security → Files & Folders**, look for **Shiftr** and check its access to Firefox data. On macOS 27.3 or later, if offered **Choose Folder**, press `⌘⇧G` and enter `~/Library/Application Support/Firefox`. This directory also contains private browser data. Grant access only if you trust the installed helper. Reopen Shiftr after changing the setting.
+
+See [Apple’s instructions for allowing specific protected folders](https://support.apple.com/en-us/149699). Avoid granting unrestricted Full Disk Access. Reinstalling the package or changing Unix file permissions does not grant macOS privacy consent.
+
 ### "Cannot connect to native host" error
 
 - Finish the installer and click **Check again**.
