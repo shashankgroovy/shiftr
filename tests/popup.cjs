@@ -23,6 +23,7 @@ async function test() {
       window.mode = "missing";
       window.close = () => { window.closedByPopup = true; };
       window.browser = {
+        management: { getSelf: async () => ({ installType: window.installType || "normal" }) },
         storage: { local: { get: async () => ({ theme: "ayu-light" }), set: async () => {} } },
         runtime: {
           getManifest: () => ({ version }),
@@ -48,6 +49,11 @@ async function test() {
     const links = () => page.$$eval("#downloads a", els => els.map(el => el.href));
     const base = `https://github.com/shashankgroovy/shiftr/releases/download/v${manifest.version}/`;
     assert.deepEqual(await links(), [base + "Shiftr-macOS-arm64.pkg"]);
+    await page.evaluate(() => { window.installType = "development"; });
+    await page.click("#setup-retry");
+    assert.deepEqual(await links(), ["https://github.com/shashankgroovy/shiftr/actions/workflows/release.yml"]);
+    assert.match(await text("#setup-text"), /dist\//);
+    await page.evaluate(() => { window.installType = "normal"; });
     await page.evaluate(() => { window.os = "linux"; });
     await page.click("#setup-retry");
     assert.deepEqual(await links(), [base + "Shiftr-Linux.deb", base + "Shiftr-Linux.rpm"]);
