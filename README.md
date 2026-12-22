@@ -150,7 +150,7 @@ cd extension
 npx web-ext build
 ```
 
-The output will be at `extension/web-ext-artifacts/shiftr-1.2.0.zip`. Before distributing the extension, [build and upload the helper packages](packaging/README.md) to the matching GitHub release. For an unreleased checkout use `./install.sh` or a local package.
+The output will be at `extension/web-ext-artifacts/shiftr-1.2.0.zip`. [GitHub Actions](packaging/README.md#github-releases) builds test artifacts on PRs and publishes new versions on `main`. Check the helper downloads before distributing the extension. Temporary add-ons show local setup instructions and a link to test builds.
 
 To lint the extension for AMO compliance:
 

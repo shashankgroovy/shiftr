@@ -48,25 +48,31 @@ byId("theme-toggle").addEventListener("click", async () => {
 
 async function showSetup(outdated, detail = "") {
   const { os, arch } = await browser.runtime.getPlatformInfo();
+  const { installType } = await browser.management.getSelf();
+  const development = installType === "development" && (os === "linux" || os === "mac");
   const downloads = byId("downloads");
   downloads.replaceChildren();
-  function addDownload(label, file) {
+  function addLink(label, url) {
     const link = element("a", "create-submit setup-btn", label);
-    link.href = release + file;
+    link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     downloads.append(link);
   }
-  if (os === "mac") {
-    if (arch !== "x86-64") addDownload("Download for Apple silicon", "Shiftr-macOS-arm64.pkg");
-    if (arch !== "arm64") addDownload("Download for Intel Mac", "Shiftr-macOS-x86_64.pkg");
+  if (development) {
+    addLink("View test builds", "https://github.com/shashankgroovy/shiftr/actions/workflows/release.yml");
+  } else if (os === "mac") {
+    if (arch !== "x86-64") addLink("Download for Apple silicon", release + "Shiftr-macOS-arm64.pkg");
+    if (arch !== "arm64") addLink("Download for Intel Mac", release + "Shiftr-macOS-x86_64.pkg");
   } else if (os === "linux") {
-    addDownload("Debian / Ubuntu (.deb)", "Shiftr-Linux.deb");
-    addDownload("Fedora / RHEL (.rpm)", "Shiftr-Linux.rpm");
+    addLink("Debian / Ubuntu (.deb)", release + "Shiftr-Linux.deb");
+    addLink("Fedora / RHEL (.rpm)", release + "Shiftr-Linux.rpm");
   }
   byId("setup-title").textContent = outdated ? "Update Shiftr Helper" : "Set up Shiftr";
   byId("setup-actions").hidden = !downloads.childElementCount;
-  if (!downloads.childElementCount) {
+  if (development) {
+    byId("setup-text").textContent = `Temporary add-on v${version}. Open the matching helper package in dist/ or run ./install.sh from the project folder. Test builds are also available in GitHub Actions.`;
+  } else if (!downloads.childElementCount) {
     byId("setup-text").textContent = "Shiftr Helper is available for macOS and Linux only.";
   } else {
     const why = outdated

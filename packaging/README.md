@@ -24,13 +24,26 @@ done
 
 With [nFPM](https://nfpm.goreleaser.com/) 2.49.2 on `PATH`, run `python3 packaging/build.py linux`. Both packages use the distribution's Python 3. Test installation and removal on Debian and Fedora with a standard desktop Firefox installation.
 
-## Release
+## GitHub releases
 
-Attach all four files from `dist/` to the GitHub release for the extension's exact `v<version>` tag, before submitting to AMO:
+The [release workflow](../.github/workflows/release.yml) tests the host, lints the extension and builds the extension ZIP and all four installers. On pull requests, download the **Shiftr-macOS** or **Shiftr-Linux-and-extension** artifact from the workflow run. Extract the artifact before opening the installer.
+
+On a push to `main` or a manual run against `main`, the workflow creates `v<version>` at the tested commit and publishes a GitHub release with the extension ZIP, `SHA256SUMS` and these exact filenames:
 
 - `Shiftr-macOS-arm64.pkg`
 - `Shiftr-macOS-x86_64.pkg`
 - `Shiftr-Linux.deb`
 - `Shiftr-Linux.rpm`
 
-Check the setup tab on a clean installation, confirm that the downloads resolve, and verify the list appears after returning to Firefox. The system manifest uses `shiftr_helper` so a stale user-level `shiftr_host` cannot shadow it.
+Keep `extension/manifest.json` and `SHIFTR_VERSION` in `install.sh` in sync. Bump both to ship changes. Published versions are skipped; a conflicting tag or draft requires manual review. Do not pre-create the tag. To retry after a build failure, use **Actions → Build and release Shiftr → Run workflow** on `main`.
+
+### Apple signing
+
+Without signing secrets, the workflow publishes unsigned macOS test packages with a warning. Gatekeeper can block these downloads. For public distribution configure all seven repository Actions secrets **before** merging a new version:
+
+- `SHIFTR_SIGNING_P12`: base64-encoded PKCS#12 export of both Developer ID certificates and their private keys
+- `SHIFTR_SIGNING_PASSWORD`: password for that export
+- `SHIFTR_APP_IDENTITY` and `SHIFTR_INSTALLER_IDENTITY`: full Developer ID Application and Installer names
+- `SHIFTR_APPLE_ID`, `SHIFTR_TEAM_ID` and `SHIFTR_APP_PASSWORD`: Apple account email, team ID and app-specific password for notarization
+
+Partial credentials fail the build. Signing and notarization run only on `main`. Check all four downloads and verify the helper on a clean installation before submitting to AMO. AMO signing and submission remain separate.
